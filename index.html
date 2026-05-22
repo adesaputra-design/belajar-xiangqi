@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Petualangan Xiangqi Cilik - Belajar Catur Gajah Seru!</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts for Playful look -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Quicksand:wght@500;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Quicksand', sans-serif;
+        }
+        .font-header {
+            font-family: 'Fredoka One', cursive;
+        }
+        /* Custom scrollbar for clean look */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #fef3c7; }
+        ::-webkit-scrollbar-thumb { background: #f59e0b; border-radius: 4px; }
+        
+        /* Animation keyframes */
+        @keyframes pop {
+            0% { transform: scale(0.8); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop { animation: pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+        
+        @keyframes bounce-slow {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+        .animate-bounce-slow { animation: bounce-slow 3s infinite ease-in-out; }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .animate-shake { animation: shake 0.3s ease-in-out; }
+
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4); }
+            50% { box-shadow: 0 0 0 10px rgba(34, 197, 94, 0); }
+        }
+        .glow-target { animation: pulse-glow 1.5s infinite; }
+
+        /* --- ENGINE CSS (MODE PETUALANGAN) --- */
+        .board-container {
+            position: relative; background: #fde68a; border: 8px solid #b45309;
+            border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            padding: 15px; max-width: 100%; overflow-x: auto;
+        }
+        .board-grid {
+            display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(10, 1fr);
+            gap: 0; width: 100%; min-width: 350px; max-width: 500px; margin: 0 auto; position: relative;
+        }
+        .board-bg-lines {
+            position: absolute; top: 5%; bottom: 5%; left: 5.5%; right: 5.5%;
+            pointer-events: none; z-index: 1; display: flex; flex-direction: column;
+        }
+        .board-half {
+            flex: 1; position: relative;
+            background-image: linear-gradient(#b45309 2px, transparent 2px), linear-gradient(90deg, #b45309 2px, transparent 2px);
+            background-size: 12.5% 25%;
+        }
+        .river-gap {
+            height: 10%; background-color: #93c5fd; border-top: 2px solid #b45309; border-bottom: 2px solid #b45309;
+            display: flex; align-items: center; justify-content: center; color: #1e3a8a;
+            font-family: 'Fredoka One', cursive; font-size: 1.2rem; letter-spacing: 1rem; overflow: hidden;
+        }
+        .river-waves {
+            position: absolute; width: 100%; height: 100%;
+            background: repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(255,255,255,0.3) 10px, rgba(255,255,255,0.3) 20px);
+        }
+        .palace-lines { position: absolute; width: 25%; height: 50%; left: 37.5%; }
+        .palace-top { top: 0; } .palace-bottom { bottom: 0; }
+        .palace-lines::before, .palace-lines::after {
+            content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            border: 2px solid #b45309; box-sizing: border-box;
+        }
+        .palace-lines::before { background: linear-gradient(to bottom right, transparent 48%, #b45309 49%, #b45309 51%, transparent 52%); }
+        .palace-lines::after { background: linear-gradient(to top right, transparent 48%, #b45309 49%, #b45309 51%, transparent 52%); border: none; }
+
+        /* Sel & Bidak Engine */
+        .cell {
+            aspect-ratio: 1 / 1; display: flex; justify-content: center; align-items: center; z-index: 10; position: relative;
+        }
+        .piece {
+            width: 85%; height: 85%; border-radius: 50%; display: flex; flex-direction: column;
+            justify-content: center; align-items: center; cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3), inset 0 -3px 0 rgba(0,0,0,0.2);
+            transition: all 0.2s ease; user-select: none; background-color: #fff;
+        }
+        .piece.clickable:active { transform: scale(0.95) translateY(2px); box-shadow: 0 1px 2px rgba(0,0,0,0.3); }
+        .piece.selected { transform: scale(1.1) translateY(-4px); box-shadow: 0 8px 15px rgba(0,0,0,0.4); border: 3px solid #fde047; }
+        .piece-red { border: 2px solid #ef4444; color: #ef4444; }
+        .piece-red.clickable { cursor: pointer; }
+        .piece-black { border: 2px solid #1e293b; color: #1e293b; cursor: default; }
+
+        .hint-dot {
+            width: 35%; height: 35%; background-color: rgba(34, 197, 94, 0.8);
+            border-radius: 50%; cursor: pointer; box-shadow: 0 0 10px rgba(34, 197, 94, 0.5);
+        }
+        .hint-capture {
+            width: 85%; height: 85%; position: absolute; border: 4px dashed #ef4444;
+            border-radius: 50%; cursor: pointer; animation: spin-slow 4s linear infinite;
+        }
+        @keyframes spin-slow { 100% { transform: rotate(360deg); } }
+
+        /* Modals */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7);
+            display: flex; justify-content: center; align-items: center; z-index: 50;
+            opacity: 0; pointer-events: none; transition: opacity 0.3s; padding: 1rem;
+        }
+        .modal-overlay.active { opacity: 1; pointer-events: auto; }
+        .modal-content {
+            background: white; padding: 2rem; border-radius: 1.5rem; text-align: center;
+            transform: scale(0.8); transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            max-width: 100%; width: 400px; border: 4px solid #f59e0b; max-height: 90vh; overflow-y: auto;
+        }
+        .modal-overlay.active .modal-content { transform: scale(1); }
+        .star-icon { font-size: 2.5rem; color: #cbd5e1; transition: color 0.5s; }
+        .star-earned { color: #eab308; text-shadow: 0 0 10px rgba(234, 179, 8, 0.5); }
+    </style>
+</head>
+<body class="bg-amber-50 min-h-screen text-slate-800 flex flex-col selection:bg-red-200">
+
+    <!-- HEADER / NAVIGATION -->
+    <header class="bg-red-500 text-white shadow-lg sticky top-0 z-40">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex flex-col sm:flex-row justify-between items-center gap-2">
+            <div class="flex items-center gap-3 cursor-pointer" onclick="switchTab('home')">
+                <div class="bg-yellow-400 p-2 rounded-full shadow-inner animate-pulse">
+                    <svg class="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="font-header text-2xl tracking-wide">Xiangqi Cilik</h1>
+                    <p class="text-xs text-yellow-200 -mt-1 font-bold">Petualangan Asik Bareng Zamzam Adha</p>
+                </div>
+            </div>
+            
+            <nav class="flex flex-wrap justify-center gap-1 sm:gap-2">
+                <button onclick="switchTab('home')" id="btn-home" class="tab-btn px-3 py-1.5 rounded-full text-sm font-bold bg-white text-red-600 shadow-md transition-all">🏠 Beranda</button>
+                <button onclick="switchTab('pieces')" id="btn-pieces" class="tab-btn px-3 py-1.5 rounded-full text-sm font-bold hover:bg-red-600 transition-all text-white">🛡️ Kenali Bidak</button>
+                <button onclick="switchTab('rules')" id="btn-rules" class="tab-btn px-3 py-1.5 rounded-full text-sm font-bold hover:bg-red-600 transition-all text-white">🌊 Aturan</button>
+                <button onclick="switchTab('challenges')" id="btn-challenges" class="tab-btn px-3 py-1.5 rounded-full text-sm font-bold hover:bg-red-600 transition-all text-white">🎮 Main Petualangan</button>
+                <button onclick="switchTab('quiz')" id="btn-quiz" class="tab-btn px-3 py-1.5 rounded-full text-sm font-bold hover:bg-red-600 transition-all text-white">⭐ Kuis</button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <main class="flex-grow max-w-6xl w-full mx-auto p-4 flex flex-col justify-start">
+        
+        <!-- SECTION 1: HOME -->
+        <section id="sec-home" class="tab-content flex flex-col md:flex-row items-center justify-between gap-8 py-8">
+            <div class="flex-1 space-y-6 text-center md:text-left">
+                <div class="inline-block bg-amber-200 text-amber-800 px-4 py-1 rounded-full font-bold text-sm uppercase tracking-wide">👋 Halo Teman Cilik!</div>
+                <h2 class="font-header text-4xl sm:text-5xl text-red-600 leading-tight">Ayo Belajar Catur Xiangqi Bareng Zamzam Sambil Bermain!</h2>
+                <p class="text-lg text-slate-600 leading-relaxed">
+                    Xiangqi adalah permainan strategi berusia ribuan tahun dari Asia. Di sini, kamu akan bertemu karakter-karakter keren seperti <strong>Panglima Raja</strong>, <strong>Kuda Lompat</strong>, dan <strong>Meriam Sakti</strong>! 
+                </p>
+                <div class="flex flex-wrap justify-center md:justify-start gap-4">
+                    <button onclick="switchTab('pieces')" class="bg-red-500 hover:bg-red-600 text-white font-bold px-6 py-3 rounded-2xl shadow-lg transform hover:-translate-y-1 transition-all text-lg">
+                        Mulai Belajar 🚀
+                    </button>
+                    <button onclick="switchTab('challenges')" class="bg-yellow-400 hover:bg-yellow-500 text-slate-800 font-bold px-6 py-3 rounded-2xl shadow-lg transform hover:-translate-y-1 transition-all text-lg">
+                        Main Petualangan 🎮
+                    </button>
+                </div>
+            </div>
+            
+            <div class="flex-1 flex justify-center items-center relative">
+                <div class="relative w-72 h-72 sm:w-96 sm:h-96 bg-gradient-to-tr from-orange-200 to-amber-100 rounded-full flex items-center justify-center shadow-inner">
+                    <div class="absolute w-44 h-44 bg-red-100 border-4 border-red-500 rounded-full flex flex-col items-center justify-center shadow-xl animate-bounce-slow">
+                        <span class="text-6xl font-bold text-red-600">帥</span>
+                        <span class="text-xs font-bold text-red-500 mt-1 uppercase tracking-widest">Jenderal Merah</span>
+                    </div>
+                    <div class="absolute top-4 right-4 w-20 h-20 bg-blue-100 border-4 border-blue-600 rounded-full flex flex-col items-center justify-center shadow-lg transform rotate-12">
+                        <span class="text-3xl font-bold text-blue-600">砲</span>
+                        <span class="text-[10px] font-bold text-blue-500">Meriam</span>
+                    </div>
+                    <div class="absolute bottom-6 left-2 w-16 h-16 bg-red-100 border-4 border-red-500 rounded-full flex flex-col items-center justify-center shadow-lg transform -rotate-12">
+                        <span class="text-2xl font-bold text-red-600">兵</span>
+                        <span class="text-[9px] font-bold text-red-500">Prajurit</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 2: MEET THE PIECES -->
+        <section id="sec-pieces" class="tab-content hidden space-y-8 py-4">
+            <div class="text-center max-w-2xl mx-auto space-y-2">
+                <h2 class="font-header text-3xl text-red-600">🛡️ Kenali Karakter Xiangqi</h2>
+                <p class="text-slate-600">Klik setiap bidak untuk melihat simbol aslinya, namanya, dan bagaimana cara mereka melangkah!</p>
+            </div>
+
+            <!-- Piece Cards Grid -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                <div onclick="selectPiece('general')" class="piece-card cursor-pointer bg-white p-4 rounded-3xl border-2 border-transparent hover:border-red-400 hover:shadow-xl transition-all flex flex-col items-center text-center space-y-3 shadow-md group">
+                    <div class="bg-red-500 text-white w-16 h-16 rounded-full flex items-center justify-center text-3xl font-bold border-4 border-yellow-300 transform group-hover:scale-110 transition-transform">帥</div>
+                    <div><h3 class="font-bold text-lg text-slate-800">Jenderal</h3></div>
+                </div>
+                <div onclick="selectPiece('guard')" class="piece-card cursor-pointer bg-white p-4 rounded-3xl border-2 border-transparent hover:border-red-400 hover:shadow-xl transition-all flex flex-col items-center text-center space-y-3 shadow-md group">
+                    <div class="bg-red-500 text-white w-16 h-16 rounded-full flex items-center justify-center text-3xl font-bold border-4 border-slate-300 transform group-hover:scale-110 transition-transform">仕</div>
+                    <div><h3 class="font-bold text-lg text-slate-800">Pengawal</h3></div>
+                </div>
+                <div onclick="selectPiece('elephant')" class="piece-card cursor-pointer bg-white p-4 rounded-3xl border-2 border-transparent hover:border-red-400 hover:shadow-xl transition-all flex flex-col items-center text-center space-y-3 shadow-md group">
+                    <div class="bg-red-500 text-white w-16 h-16 rounded-full flex items-center justify-center text-3xl font-bold border-4 border-green-300 transform group-hover:scale-110 transition-transform">相</div>
+                    <div><h3 class="font-bold text-lg text-slate-800">Gajah</h3></div>
+                </div>
+                <div onclick="selectPiece('horse')" class="piece-card cursor-pointer bg-white p-4 rounded-3xl border-2 border-transparent hover:border-red-400 hover:shadow-xl transition-all flex flex-col items-center text-center space-y-3 shadow-md group">
+                    <div class="bg-red-500 text-white w-16 h-16 rounded-full flex items-center justify-center text-3xl font-bold border-4 border-amber-500 transform group-hover:scale-110 transition-transform">傌</div>
+                    <div><h3 class="font-bold text-lg text-slate-800">Kuda</h3></div>
+                </div>
+                <div onclick="selectPiece('chariot')" class="piece-card cursor-pointer bg-white p-4 rounded-3xl border-2 border-transparent hover:border-red-400 hover:shadow-xl transition-all flex flex-col items-center text-center space-y-3 shadow-md group">
+                    <div class="bg-red-500 text-white w-16 h-16 rounded-full flex items-center justify-center text-3xl font-bold border-4 border-teal-500 transform group-hover:scale-110 transition-transform">俥</div>
+                    <div><h3 class="font-bold text-lg text-slate-800">Kereta</h3></div>
+                </div>
+                <div onclick="selectPiece('cannon')" class="piece-card cursor-pointer bg-white p-4 rounded-3xl border-2 border-transparent hover:border-red-400 hover:shadow-xl transition-all flex flex-col items-center text-center space-y-3 shadow-md group">
+                    <div class="bg-red-500 text-white w-16 h-16 rounded-full flex items-center justify-center text-3xl font-bold border-4 border-indigo-500 transform group-hover:scale-110 transition-transform">炮</div>
+                    <div><h3 class="font-bold text-lg text-slate-800">Meriam</h3></div>
+                </div>
+                <div onclick="selectPiece('soldier')" class="piece-card cursor-pointer bg-white p-4 rounded-3xl border-2 border-transparent hover:border-red-400 hover:shadow-xl transition-all flex flex-col items-center text-center space-y-3 shadow-md group">
+                    <div class="bg-red-500 text-white w-16 h-16 rounded-full flex items-center justify-center text-3xl font-bold border-4 border-red-700 transform group-hover:scale-110 transition-transform">兵</div>
+                    <div><h3 class="font-bold text-lg text-slate-800">Prajurit</h3></div>
+                </div>
+            </div>
+
+            <!-- Detail Box -->
+            <div id="piece-detail-card" class="bg-white border-2 border-red-300 rounded-3xl p-6 hidden shadow-lg">
+                <div class="flex flex-col md:flex-row gap-6 items-center">
+                    <div class="flex-shrink-0">
+                        <div id="piece-grid" class="grid grid-cols-5 gap-1 bg-amber-100 p-3 rounded-2xl border-4 border-amber-300 shadow-inner w-60 h-60"></div>
+                    </div>
+                    <div class="flex-grow space-y-3">
+                        <div class="flex items-center gap-3">
+                            <span id="detail-symbol" class="text-4xl bg-red-500 text-white w-14 h-14 rounded-full flex items-center justify-center border-2 border-white shadow-md font-bold">帥</span>
+                            <div>
+                                <h4 id="detail-name" class="font-header text-2xl text-red-600">Jenderal</h4>
+                                <p id="detail-trans" class="text-sm font-bold text-slate-500 uppercase"></p>
+                            </div>
+                        </div>
+                        <p id="detail-desc" class="text-slate-600 font-medium"></p>
+                        <div class="bg-amber-50 p-3 rounded-xl border border-amber-200">
+                            <h5 class="text-xs font-bold text-amber-800 uppercase tracking-wider mb-1">💡 Aturan Melangkah:</h5>
+                            <p id="detail-rules" class="text-sm text-slate-700 font-medium"></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 3: BOARD RULES -->
+        <section id="sec-rules" class="tab-content hidden space-y-8 py-4">
+            <div class="text-center max-w-2xl mx-auto space-y-2">
+                <h2 class="font-header text-3xl text-red-600">🌊 Memahami Medan Tempur</h2>
+                <p class="text-slate-600">Papan Xiangqi memiliki wilayah istimewa. Mari kita pelajari!</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 items-stretch">
+                <!-- River -->
+                <div class="bg-blue-50 border-2 border-blue-300 rounded-3xl p-6 shadow-md relative overflow-hidden">
+                    <div class="space-y-4 relative z-10">
+                        <div class="bg-blue-500 text-white font-header px-4 py-1.5 rounded-full inline-block">🌊 Sungai (楚河 漢界)</div>
+                        <ul class="space-y-2 text-sm text-slate-700 list-disc list-inside font-medium mt-2">
+                            <li><strong>Gajah</strong> tidak bisa menyeberangi sungai!</li>
+                            <li><strong>Prajurit</strong> setelah menyeberang bisa jalan ke samping!</li>
+                        </ul>
+                    </div>
+                </div>
+                <!-- Palace -->
+                <div class="bg-red-50 border-2 border-red-300 rounded-3xl p-6 shadow-md relative overflow-hidden">
+                    <div class="space-y-4 relative z-10">
+                        <div class="bg-red-500 text-white font-header px-4 py-1.5 rounded-full inline-block">🏰 Istana (九宮)</div>
+                        <ul class="space-y-2 text-sm text-slate-700 list-disc list-inside font-medium mt-2">
+                            <li><strong>Jenderal</strong> & <strong>Pengawal</strong> dilarang keras meninggalkan Istana!</li>
+                            <li>Jika Jenderal tertangkap, permainan berakhir.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 4: CHALLENGES (PETUALANGAN PUZZLE) -->
+        <section id="sec-challenges" class="tab-content hidden space-y-6 py-4 w-full flex flex-col items-center">
+            
+            <header class="text-center mb-2 px-4 w-full max-w-md">
+                <div class="flex justify-between items-center mb-3">
+                    <button onclick="showMapModal()" class="bg-amber-500 hover:bg-amber-600 text-white font-bold px-4 py-1.5 rounded-full text-sm shadow-md transition-all flex items-center gap-1">
+                        🗺️ Peta Level
+                    </button>
+                    <div id="moves-container" class="bg-white border-2 border-red-400 text-red-600 font-bold px-4 py-1.5 rounded-full text-sm shadow-md flex items-center gap-2">
+                        👟 Langkah: <span id="moves-counter" class="text-lg">0</span>
+                    </div>
+                </div>
+                <h1 id="level-title" class="font-header text-3xl text-red-600 mb-2">Pilih Level</h1>
+                <p id="level-desc" class="text-slate-600 font-bold bg-white px-4 py-2 rounded-2xl shadow-sm border border-amber-200 text-sm">
+                    Buka Peta Level untuk memulai petualangan!
+                </p>
+            </header>
+
+            <div class="board-container w-full max-w-md relative" id="game-container">
+                <div class="board-bg-lines">
+                    <div class="board-half"><div class="palace-lines palace-top"></div></div>
+                    <div class="river-gap relative"><div class="river-waves"></div><span class="z-10 relative">楚河 漢界</span></div>
+                    <div class="board-half"><div class="palace-lines palace-bottom"></div></div>
+                </div>
+                <div id="board" class="board-grid"></div>
+            </div>
+
+            <div class="text-center max-w-md px-4 flex gap-3 justify-center w-full">
+                <button onclick="loadLevel(currentLevelIndex)" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-3 px-6 rounded-full shadow transition-all flex items-center justify-center gap-2 w-full text-sm">
+                    🔄 Ulangi Level Ini
+                </button>
+            </div>
+
+            <!-- Modals specific to Petualangan -->
+            <div id="map-modal" class="modal-overlay">
+                <div class="modal-content shadow-2xl bg-gradient-to-b from-amber-50 to-orange-100">
+                    <h2 class="font-header text-3xl text-amber-600 mb-1">🗺️ Peta Petualangan</h2>
+                    <p class="text-sm font-bold text-slate-500 mb-4">Kumpulkan bintang di setiap level!</p>
+                    <div class="grid grid-cols-2 gap-3 mb-4" id="level-grid"></div>
+                    <button onclick="closeMapModal()" id="btn-close-map" class="hidden bg-slate-400 hover:bg-slate-500 text-white font-bold py-2 px-6 rounded-full shadow transition-all w-full">Kembali</button>
+                </div>
+            </div>
+
+            <div id="win-modal" class="modal-overlay">
+                <div class="modal-content shadow-2xl">
+                    <div class="text-6xl mb-2 animate-bounce-slow">🏆</div>
+                    <h2 class="font-header text-3xl text-emerald-500 mb-1">Berhasil!</h2>
+                    <p id="win-message" class="text-slate-600 font-bold mb-4">Musuh berhasil ditangkap!</p>
+                    <div class="flex justify-center gap-2 mb-6" id="star-container">
+                        <span class="star-icon">★</span><span class="star-icon">★</span><span class="star-icon">★</span>
+                    </div>
+                    <button onclick="nextLevel()" class="bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 px-8 rounded-full shadow-lg text-lg transition-transform transform hover:scale-105 w-full">Lanjut 🚀</button>
+                </div>
+            </div>
+
+            <div id="lose-modal" class="modal-overlay">
+                <div class="modal-content shadow-2xl border-red-500">
+                    <div class="text-6xl mb-4">🥺</div>
+                    <h2 class="font-header text-3xl text-red-500 mb-2">Kehabisan Langkah!</h2>
+                    <p class="text-slate-600 font-bold mb-6">Ayo coba strategi lain!</p>
+                    <button onclick="loadLevel(currentLevelIndex)" class="bg-slate-700 hover:bg-slate-800 text-white font-bold py-3 px-8 rounded-full shadow-lg text-lg transition-transform transform hover:scale-105 w-full">Coba Lagi 🔄</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 5: QUIZ -->
+        <section id="sec-quiz" class="tab-content hidden space-y-6 py-4">
+            <div class="text-center max-w-2xl mx-auto space-y-2">
+                <h2 class="font-header text-3xl text-red-600">⭐ Kuis Hebat Xiangqi</h2>
+                <p class="text-slate-600">Buktikan seberapa jago kamu menguasai rahasia Xiangqi!</p>
+            </div>
+            <div id="quiz-card" class="bg-white border-2 border-red-300 rounded-3xl p-6 shadow-xl max-w-2xl mx-auto space-y-6">
+                <div class="w-full bg-slate-100 rounded-full h-3">
+                    <div id="quiz-progress" class="bg-red-500 h-3 rounded-full transition-all" style="width: 20%;"></div>
+                </div>
+                <div class="flex justify-between items-center text-xs font-bold text-slate-500 uppercase tracking-wider">
+                    <span id="quiz-number-text">Pertanyaan 1 dari 5</span>
+                    <span class="text-amber-500 flex items-center gap-1">⭐ <span id="quiz-stars">0 Bintang</span></span>
+                </div>
+                <h3 id="quiz-question" class="font-header text-xl text-slate-800 leading-snug"></h3>
+                <div id="quiz-options" class="grid grid-cols-1 gap-3"></div>
+                <div id="quiz-feedback" class="hidden p-4 rounded-2xl text-center font-bold text-lg animate-bounce-slow"></div>
+            </div>
+            <div id="quiz-finish" class="hidden bg-white border-4 border-yellow-400 rounded-3xl p-8 shadow-xl max-w-md mx-auto text-center space-y-6">
+                <div class="text-6xl animate-bounce">🏆</div>
+                <h3 class="font-header text-3xl text-yellow-600">Selamat, Kamu Hebat!</h3>
+                <div class="bg-yellow-50 p-4 rounded-2xl inline-block border border-yellow-200">
+                    <span id="final-stars" class="font-header text-4xl text-yellow-600">⭐ ⭐ ⭐ ⭐ ⭐</span>
+                    <p id="final-score-text" class="text-sm font-bold text-slate-700 mt-2">Skor: 5 / 5 Benar!</p>
+                </div>
+                <button onclick="resetQuiz()" class="bg-red-500 hover:bg-red-600 text-white font-bold px-6 py-3 rounded-2xl w-full shadow-lg transform hover:-translate-y-1 transition-all">Coba Lagi 🔄</button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="bg-slate-800 text-slate-400 py-6 text-center text-xs border-t border-slate-700 mt-auto">
+        <div class="max-w-6xl mx-auto px-4">
+            <p class="font-bold text-slate-300">© 2026 Adha Kreativai.</p>
+        </div>
+    </footer>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // === UNIFIED AUDIO SYSTEM ===
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            try {
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain); gain.connect(audioCtx.destination);
+
+                if (type === 'click' || type === 'select') {
+                    osc.type = 'sine'; osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+                    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                    osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+                } else if (type === 'move') {
+                    osc.type = 'triangle'; osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(200, audioCtx.currentTime + 0.1);
+                    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+                    osc.start(); osc.stop(audioCtx.currentTime + 0.15);
+                } else if (type === 'capture' || type === 'cannon') {
+                    osc.type = 'square'; osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(50, audioCtx.currentTime + 0.2);
+                    gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+                    osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+                } else if (type === 'success') {
+                    osc.type = 'sine'; osc.frequency.setValueAtTime(523.25, audioCtx.currentTime);
+                    osc.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.1);
+                    osc.frequency.setValueAtTime(783.99, audioCtx.currentTime + 0.2);
+                    gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+                    osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+                } else if (type === 'error') {
+                    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.3);
+                    gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+                    osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+                }
+            } catch (e) {}
+        }
+
+        // === NAVIGATION ===
+        function switchTab(tabId) {
+            playSound('click');
+            document.querySelectorAll('.tab-content').forEach(section => section.classList.add('hidden'));
+            document.getElementById(`sec-${tabId}`).classList.remove('hidden');
+
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.className = "tab-btn px-3 py-1.5 rounded-full text-sm font-bold hover:bg-red-600 transition-all text-white";
+            });
+            document.getElementById(`btn-${tabId}`).className = "tab-btn px-3 py-1.5 rounded-full text-sm font-bold bg-white text-red-600 shadow-md transition-all";
+
+            if (tabId === 'pieces') selectPiece('general');
+            else if (tabId === 'quiz') resetQuiz();
+            else if (tabId === 'challenges') {
+                if (currentLevelIndex === -1) showMapModal();
+                else renderBoard(); // refresh
+            }
+        }
+
+        // === ENCYCLOPEDIA (KENALI BIDAK) ===
+        const piecesData = {
+            general: { symbol: "帥", name: "Jenderal (Raja)", trans: "Shuài / Jiàng", desc: "Raja kerajaanmu! Jenderal harus dijaga ketat.", rules: "Melangkah 1 kotak lurus. Dilarang keluar dari Istana 3x3!", grid: [[0,0,0,0,0],[0,0,1,0,0],[0,1,9,1,0],[0,0,1,0,0],[0,0,0,0,0]] },
+            guard: { symbol: "仕", name: "Pengawal", trans: "Shì / Shì", desc: "Pengawal setia pelindung Jenderal.", rules: "Bergerak 1 kotak diagonal (miring) dan wajib tinggal di area Istana.", grid: [[0,0,0,0,0],[0,1,0,1,0],[0,0,9,0,0],[0,1,0,1,0],[0,0,0,0,0]] },
+            elephant: { symbol: "相", name: "Gajah", trans: "Xiāng / Xiàng", desc: "Penjaga batas wilayah pertahanan yang kokoh.", rules: "Melangkah miring 2 kotak huruf X. Tidak bisa nyebrang sungai!", grid: [[1,0,0,0,1],[0,0,0,0,0],[0,0,9,0,0],[0,0,0,0,0],[1,0,0,0,1]] },
+            horse: { symbol: "馬", name: "Kuda", trans: "Mà / Mǎ", desc: "Kuda lincah berlari kencang menerjang musuh.", rules: "Melangkah bentuk huruf L. Hati-hati kakinya bisa terganjal bidak lain!", grid: [[0,1,0,1,0],[1,0,0,0,1],[0,0,9,0,0],[1,0,0,0,1],[0,1,0,1,0]] },
+            chariot: { symbol: "車", name: "Kereta", trans: "Jū / Jū", desc: "Bidak paling kuat! Melaju super cepat.", rules: "Melangkah lurus vertikal/horizontal sejauh mungkin tanpa hambatan.", grid: [[0,0,1,0,0],[0,0,1,0,0],[1,1,9,1,1],[0,0,1,0,0],[0,0,1,0,0]] },
+            cannon: { symbol: "炮", name: "Meriam", trans: "Pào / 砲", desc: "Senjata rahasia yang mengerikan dari kejauhan.", rules: "Jalan lurus biasa, TAPI untuk makan wajib melompati tepat 1 bidak jembatan!", grid: [[0,0,1,0,0],[0,0,1,0,0],[1,1,9,1,1],[0,0,1,0,0],[0,0,1,0,0]] },
+            soldier: { symbol: "兵", name: "Prajurit", trans: "Bīng / Zú", desc: "Prajurit pemberani yang tak bisa mundur.", rules: "Awalnya hanya maju 1 kotak. Setelah nyebrang sungai bisa belok kiri/kanan!", grid: [[0,0,0,0,0],[0,0,1,0,0],[0,1,9,1,0],[0,0,0,0,0],[0,0,0,0,0]] }
+        };
+
+        function selectPiece(key) {
+            playSound('click');
+            const p = piecesData[key];
+            document.querySelectorAll('.piece-card').forEach(card => card.classList.remove('border-red-400', 'shadow-xl'));
+            event.currentTarget.classList.add('border-red-400', 'shadow-xl');
+
+            document.getElementById('piece-detail-card').classList.remove('hidden');
+            document.getElementById('detail-symbol').innerText = p.symbol;
+            document.getElementById('detail-name').innerText = p.name;
+            document.getElementById('detail-trans').innerText = p.trans;
+            document.getElementById('detail-desc').innerText = p.desc;
+            document.getElementById('detail-rules').innerText = p.rules;
+
+            const gridEl = document.getElementById('piece-grid');
+            gridEl.innerHTML = '';
+            for (let r=0; r<5; r++) {
+                for (let c=0; c<5; c++) {
+                    const val = p.grid[r][c];
+                    const cell = document.createElement('div');
+                    cell.className = "flex items-center justify-center rounded-lg text-lg font-bold transition-all";
+                    if (val === 9) { cell.innerHTML = `<span class="bg-red-500 text-white w-9 h-9 rounded-full flex items-center justify-center text-sm">${p.symbol}</span>`; cell.className += " bg-white/50 border border-red-300"; } 
+                    else if (val === 1) { cell.innerHTML = `<span class="w-5 h-5 bg-emerald-500 rounded-full border-2 border-white animate-pulse"></span>`; cell.className += " bg-emerald-50 border border-emerald-200"; } 
+                    else { cell.className += " bg-white border border-slate-200 opacity-40"; }
+                    gridEl.appendChild(cell);
+                }
+            }
+        }
+
+        // === QUIZ ENGINE ===
+        const quizQuestions = [
+            { q: "Bidak apa yang dilarang menyeberangi sungai?", options: [{ text: "Gajah 🐘", correct: true }, { text: "Kereta 🏎️", correct: false }, { text: "Prajurit 🤺", correct: false }], explain: "Gajah bertugas menjaga keamanan dalam negeri!" },
+            { q: "Pola langkah bidak Kuda (Horse) di papan Xiangqi?", options: [{ text: "Melompat bebas ✈️", correct: false }, { text: "Jalan Lurus 🚀", correct: false }, { text: "Huruf L 🐎", correct: true }], explain: "Kuda melangkah 1 kotak lurus lalu 1 kotak diagonal (huruf L)." },
+            { q: "Bidak yang wajib tinggal di dalam Istana?", options: [{ text: "Jenderal & Pengawal 👑", correct: true }, { text: "Meriam 💥", correct: false }, { text: "Prajurit 🤺", correct: false }], explain: "Jenderal dan Pengawalnya harus selalu aman di Istana!" },
+            { q: "Kapan Prajurit (Soldier) boleh berjalan ke samping?", options: [{ text: "Sejak awal 🎮", correct: false }, { text: "Setelah nyebrang sungai 🌊", correct: true }, { text: "Saat makan 👑", correct: false }], explain: "Setelah menyeberang sungai, prajurit mendapat kekuatan ekstra!" },
+            { q: "Cara unik Meriam (Cannon) mengalahkan musuh?", options: [{ text: "Lompat 1 bidak jembatan 💥", correct: true }, { text: "Terbang 🛸", correct: false }, { text: "Jalan lurus 🏹", correct: false }], explain: "Meriam butuh satu bidak penengah untuk melompat!" }
+        ];
+
+        let currentQuestionIndex = 0; let score = 0;
+        function resetQuiz() {
+            currentQuestionIndex = 0; score = 0;
+            document.getElementById('quiz-card').classList.remove('hidden');
+            document.getElementById('quiz-finish').classList.add('hidden');
+            document.getElementById('quiz-feedback').classList.add('hidden');
+            showQuestion();
+        }
+        function showQuestion() {
+            const qData = quizQuestions[currentQuestionIndex];
+            document.getElementById('quiz-progress').style.width = `${((currentQuestionIndex + 1) / quizQuestions.length) * 100}%`;
+            document.getElementById('quiz-number-text').innerText = `Pertanyaan ${currentQuestionIndex + 1} dari ${quizQuestions.length}`;
+            document.getElementById('quiz-stars').innerText = `${score} Bintang`;
+            document.getElementById('quiz-question').innerText = qData.q;
+            
+            const optContainer = document.getElementById('quiz-options');
+            optContainer.innerHTML = '';
+            qData.options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = "w-full text-left bg-slate-50 hover:bg-red-50 border-2 border-slate-200 hover:border-red-300 p-4 rounded-2xl font-bold transition-all shadow-sm";
+                btn.innerText = opt.text;
+                btn.onclick = () => submitAnswer(opt.correct, qData.explain);
+                optContainer.appendChild(btn);
+            });
+            document.getElementById('quiz-feedback').classList.add('hidden');
+        }
+        function submitAnswer(isCorrect, explanation) {
+            const feedbackEl = document.getElementById('quiz-feedback');
+            feedbackEl.classList.remove('hidden', 'bg-emerald-100', 'text-emerald-800', 'bg-red-100', 'text-red-800');
+            document.getElementById('quiz-options').querySelectorAll('button').forEach(btn => btn.disabled = true);
+
+            if (isCorrect) {
+                playSound('success'); score++;
+                feedbackEl.classList.add('bg-emerald-100', 'text-emerald-800');
+                feedbackEl.innerHTML = `🎉 Benar!<br><span class="text-sm font-medium">${explanation}</span>`;
+            } else {
+                playSound('error');
+                feedbackEl.classList.add('bg-red-100', 'text-red-800');
+                feedbackEl.innerHTML = `⚠️ Kurang tepat!<br><span class="text-sm font-medium">${explanation}</span>`;
+            }
+            document.getElementById('quiz-stars').innerText = `${score} Bintang`;
+            setTimeout(() => {
+                currentQuestionIndex++;
+                if (currentQuestionIndex < quizQuestions.length) showQuestion();
+                else finishQuiz();
+            }, 3000);
+        }
+        function finishQuiz() {
+            document.getElementById('quiz-card').classList.add('hidden');
+            document.getElementById('quiz-finish').classList.remove('hidden');
+            let starsStr = '';
+            for (let i = 0; i < quizQuestions.length; i++) starsStr += (i < score) ? '⭐ ' : '⚫ ';
+            document.getElementById('final-stars').innerText = starsStr;
+            document.getElementById('final-score-text').innerText = `Skor: ${score} / ${quizQuestions.length} Benar!`;
+        }
+
+        // === PUZZLE ENGINE (MODE PETUALANGAN) ===
+        const ENGINE_PIECES = {
+            'r_k': { id: 'r_k', color: 'red', type: 'king', char: '帥', icon: '👑' },
+            'r_a': { id: 'r_a', color: 'red', type: 'advisor', char: '仕', icon: '🛡️' },
+            'r_e': { id: 'r_e', color: 'red', type: 'elephant', char: '相', icon: '🐘' },
+            'r_h': { id: 'r_h', color: 'red', type: 'horse', char: '傌', icon: '🐎' },
+            'r_r': { id: 'r_r', color: 'red', type: 'rook', char: '俥', icon: '🏎️' },
+            'r_c': { id: 'r_c', color: 'red', type: 'cannon', char: '炮', icon: '💥' },
+            'r_p': { id: 'r_p', color: 'red', type: 'pawn', char: '兵', icon: '🤺' },
+            'b_k': { id: 'b_k', color: 'black', type: 'king', char: '將', icon: '👑' },
+            'b_a': { id: 'b_a', color: 'black', type: 'advisor', char: '士', icon: '🛡️' },
+            'b_e': { id: 'b_e', color: 'black', type: 'elephant', char: '象', icon: '🐘' },
+            'b_h': { id: 'b_h', color: 'black', type: 'horse', char: '馬', icon: '🐎' },
+            'b_r': { id: 'b_r', color: 'black', type: 'rook', char: '車', icon: '🏎️' },
+            'b_c': { id: 'b_c', color: 'black', type: 'cannon', char: '砲', icon: '💥' },
+            'b_p': { id: 'b_p', color: 'black', type: 'pawn', char: '卒', icon: '👹' }
+        };
+
+        const LEVELS = [
+            { title: "Lv 1: Kuda", desc: "Kuda (🐎) melompat huruf L. Makan musuh!", starsLimits: [1, 2, 4], pieces: [{id:'r_h',r:9,c:4}, {id:'b_p',r:7,c:5}] },
+            { title: "Lv 2: Meriam", desc: "Meriam (💥) wajib melompati 1 bidak jembatan!", starsLimits: [1, 2, 4], pieces: [{id:'r_c',r:9,c:4}, {id:'r_p',r:6,c:4}, {id:'b_p',r:2,c:4}] },
+            { title: "Lv 3: Kereta", desc: "Kereta (🏎️) melaju lurus tanpa batas.", starsLimits: [2, 3, 5], pieces: [{id:'r_r',r:9,c:1}, {id:'b_p',r:2,c:7}, {id:'b_r',r:2,c:1}] },
+            { title: "Lv 4: Gajah", desc: "Gajah (🐘) jalan miring 2 kotak huruf X.", starsLimits: [2, 3, 5], pieces: [{id:'r_e',r:9,c:2}, {id:'b_p',r:5,c:6}] },
+            { title: "Lv 5: Prajurit", desc: "Setelah sungai, Prajurit (🤺) bisa belok kiri/kanan!", starsLimits: [3, 4, 6], pieces: [{id:'r_p',r:6,c:4}, {id:'b_p',r:4,c:2}] },
+            { title: "Lv 6: Kombinasi", desc: "Geser Kuda agar Meriam bisa menembak!", starsLimits: [2, 4, 7], pieces: [{id:'r_c',r:9,c:4}, {id:'r_h',r:9,c:2}, {id:'b_p',r:7,c:6}] },
+            { title: "Lv 7: Pengawal", desc: "Pengawal (🛡️) gerak MIRING dalam Istana.", starsLimits: [1, 2, 3], pieces: [{id:'r_a',r:9,c:3}, {id:'b_p',r:8,c:4}] },
+            { title: "Lv 8: Jenderal", desc: "Jenderal (👑) gerak LURUS dalam Istana.", starsLimits: [2, 3, 5], pieces: [{id:'r_k',r:9,c:4}, {id:'b_p',r:7,c:4}] },
+            { title: "Lv 9: Ujian Akhir", desc: "Gunakan semua taktikmu bersihkan musuh!", starsLimits: [3, 5, 8], pieces: [{id:'r_r',r:9,c:8}, {id:'r_h',r:9,c:1}, {id:'r_c',r:7,c:4}, {id:'r_p',r:4,c:4}, {id:'b_p',r:2,c:8}, {id:'b_p',r:7,c:2}, {id:'b_p',r:1,c:4}] }
+        ];
+
+        let playerProgress = Array(LEVELS.length).fill(0);
+        let boardState = [], currentLevelIndex = -1, selectedPiece = null, validMoves = [], isLevelComplete = false, movesUsed = 0, maxMoves = 0;
+
+        function showMapModal() {
+            playSound('select');
+            const grid = document.getElementById('level-grid'); grid.innerHTML = '';
+            LEVELS.forEach((lvl, idx) => {
+                const stars = playerProgress[idx];
+                const isLocked = idx > 0 && playerProgress[idx - 1] === 0;
+                const btn = document.createElement('button');
+                btn.className = `p-3 rounded-2xl border-4 text-left relative flex flex-col items-center justify-center h-24 shadow-md transition-transform ${isLocked ? 'bg-slate-200 border-slate-300 opacity-70 cursor-not-allowed' : 'bg-white border-amber-400 hover:scale-105 cursor-pointer'}`;
+                
+                let starsHTML = `<div class="text-xs text-slate-400 mt-1">Belum dimainkan</div>`;
+                if (stars > 0) {
+                    starsHTML = `<div class="text-amber-500 text-sm mt-1">`;
+                    for(let i=0; i<3; i++) starsHTML += (i < stars) ? '★' : '☆';
+                    starsHTML += `</div>`;
+                }
+
+                if (isLocked) { btn.innerHTML = `<span class="text-2xl mb-1">🔒</span><span class="text-xs font-bold text-slate-500">Level ${idx + 1}</span>`; } 
+                else {
+                    btn.innerHTML = `<span class="text-xl font-header text-amber-700 mb-1">Lv ${idx + 1}</span>${starsHTML}`;
+                    btn.onclick = () => loadLevel(idx);
+                }
+                grid.appendChild(btn);
+            });
+            document.getElementById('map-modal').classList.add('active');
+            if (currentLevelIndex !== -1) document.getElementById('btn-close-map').classList.remove('hidden');
+        }
+
+        function closeMapModal() { playSound('select'); document.getElementById('map-modal').classList.remove('active'); }
+
+        function loadLevel(index) {
+            document.getElementById('map-modal').classList.remove('active');
+            document.getElementById('win-modal').classList.remove('active');
+            document.getElementById('lose-modal').classList.remove('active');
+
+            currentLevelIndex = index; const levelData = LEVELS[index];
+            movesUsed = 0; maxMoves = levelData.starsLimits[2];
+
+            document.getElementById('level-title').innerText = levelData.title;
+            document.getElementById('level-desc').innerText = levelData.desc;
+            updateMovesUI();
+
+            boardState = [];
+            for (let r = 0; r < 10; r++) boardState.push(Array(9).fill(null));
+            levelData.pieces.forEach(p => boardState[p.r][p.c] = p.id);
+
+            selectedPiece = null; validMoves = []; isLevelComplete = false;
+            renderBoard();
+        }
+
+        function updateMovesUI() {
+            const left = maxMoves - movesUsed;
+            document.getElementById('moves-counter').innerText = left;
+            const container = document.getElementById('moves-container');
+            if (left <= 1) {
+                container.classList.replace('border-red-400', 'border-red-600');
+                container.classList.replace('text-red-600', 'text-red-700');
+                container.classList.add('animate-pulse');
+            } else {
+                container.className = "bg-white border-2 border-red-400 text-red-600 font-bold px-4 py-1.5 rounded-full text-sm shadow-md flex items-center gap-2";
+            }
+        }
+
+        function nextLevel() {
+            playSound('select');
+            if (currentLevelIndex < LEVELS.length - 1) loadLevel(currentLevelIndex + 1);
+            else showMapModal();
+        }
+
+        function checkGameCondition() {
+            let enemyCount = 0;
+            for (let r=0; r<10; r++) for (let c=0; c<9; c++) {
+                if (boardState[r][c] && ENGINE_PIECES[boardState[r][c]].color === 'black') enemyCount++;
+            }
+            
+            if (enemyCount === 0) {
+                isLevelComplete = true;
+                const limits = LEVELS[currentLevelIndex].starsLimits;
+                const stars = movesUsed <= limits[0] ? 3 : movesUsed <= limits[1] ? 2 : 1;
+                
+                if (stars > playerProgress[currentLevelIndex]) playerProgress[currentLevelIndex] = stars;
+
+                setTimeout(() => {
+                    playSound('success');
+                    const starsEls = document.querySelectorAll('#star-container .star-icon');
+                    starsEls.forEach(el => el.classList.remove('star-earned'));
+                    for(let i=0; i<stars; i++) {
+                        setTimeout(() => { starsEls[i].classList.add('star-earned', 'animate-pop'); }, i * 300);
+                    }
+                    document.getElementById('win-message').innerText = `Selesai dalam ${movesUsed} langkah.`;
+                    document.getElementById('win-modal').classList.add('active');
+                }, 400); 
+            } else if (movesUsed >= maxMoves) {
+                isLevelComplete = true;
+                setTimeout(() => {
+                    playSound('error');
+                    document.getElementById('game-container').classList.add('animate-shake');
+                    setTimeout(() => {
+                        document.getElementById('game-container').classList.remove('animate-shake');
+                        document.getElementById('lose-modal').classList.add('active');
+                    }, 300);
+                }, 400);
+            }
+        }
+
+        function getValidMoves(r, c) {
+            const piece = ENGINE_PIECES[boardState[r][c]];
+            let moves = [];
+            const isValid = (tr, tc) => (tr >= 0 && tr < 10 && tc >= 0 && tc < 9 && (!boardState[tr][tc] || ENGINE_PIECES[boardState[tr][tc]].color !== piece.color));
+            const getTgt = (tr, tc) => (tr >= 0 && tr < 10 && tc >= 0 && tc < 9) ? boardState[tr][tc] : 'out';
+
+            switch (piece.type) {
+                case 'pawn':
+                    if (isValid(r - 1, c)) moves.push({r: r - 1, c});
+                    if (r <= 4) { if (isValid(r, c - 1)) moves.push({r, c: c - 1}); if (isValid(r, c + 1)) moves.push({r, c: c + 1}); }
+                    break;
+                case 'rook':
+                    [[-1,0], [1,0], [0,-1], [0,1]].forEach(d => {
+                        let tr = r + d[0], tc = c + d[1];
+                        while (tr >= 0 && tr < 10 && tc >= 0 && tc < 9) {
+                            if (!boardState[tr][tc]) moves.push({r: tr, c: tc});
+                            else { if (ENGINE_PIECES[boardState[tr][tc]].color !== piece.color) moves.push({r: tr, c: tc}); break; }
+                            tr += d[0]; tc += d[1];
+                        }
+                    }); break;
+                case 'cannon':
+                    [[-1,0], [1,0], [0,-1], [0,1]].forEach(d => {
+                        let tr = r + d[0], tc = c + d[1], jumped = false;
+                        while (tr >= 0 && tr < 10 && tc >= 0 && tc < 9) {
+                            if (!jumped) { if (!boardState[tr][tc]) moves.push({r: tr, c: tc}); else jumped = true; } 
+                            else if (boardState[tr][tc]) { if (ENGINE_PIECES[boardState[tr][tc]].color !== piece.color) moves.push({r: tr, c: tc}); break; }
+                            tr += d[0]; tc += d[1];
+                        }
+                    }); break;
+                case 'horse':
+                    [{dr:-2,dc:-1,br:-1,bc:0}, {dr:-2,dc:1,br:-1,bc:0}, {dr:2,dc:-1,br:1,bc:0}, {dr:2,dc:1,br:1,bc:0}, {dr:-1,dc:-2,br:0,bc:-1}, {dr:1,dc:-2,br:0,bc:-1}, {dr:-1,dc:2,br:0,bc:1}, {dr:1,dc:2,br:0,bc:1}].forEach(m => {
+                        if (getTgt(r + m.br, c + m.bc) === null && isValid(r + m.dr, c + m.dc)) moves.push({r: r + m.dr, c: c + m.dc});
+                    }); break;
+                case 'elephant':
+                    [{dr:-2,dc:-2,br:-1,bc:-1}, {dr:-2,dc:2,br:-1,bc:1}, {dr:2,dc:-2,br:1,bc:-1}, {dr:2,dc:2,br:1,bc:1}].forEach(m => {
+                        let tr = r + m.dr, tc = c + m.dc;
+                        if (tr >= 5 && getTgt(r + m.br, c + m.bc) === null && isValid(tr, tc)) moves.push({r: tr, c: tc});
+                    }); break;
+                case 'advisor':
+                    [[-1,-1], [-1,1], [1,-1], [1,1]].forEach(d => {
+                        let tr = r + d[0], tc = c + d[1];
+                        if (tc >= 3 && tc <= 5 && tr >= 7 && tr <= 9 && isValid(tr, tc)) moves.push({r: tr, c: tc});
+                    }); break;
+                case 'king':
+                    [[-1,0], [1,0], [0,-1], [0,1]].forEach(d => {
+                        let tr = r + d[0], tc = c + d[1];
+                        if (tc >= 3 && tc <= 5 && tr >= 7 && tr <= 9 && isValid(tr, tc)) moves.push({r: tr, c: tc});
+                    }); break;
+            }
+            return moves;
+        }
+
+        function renderBoard() {
+            const boardEl = document.getElementById('board'); boardEl.innerHTML = '';
+            for (let r=0; r<10; r++) for (let c=0; c<9; c++) {
+                const cell = document.createElement('div'); cell.className = 'cell'; cell.onclick = () => handleCellClick(r, c);
+                const pid = boardState[r][c];
+                if (pid) {
+                    const pDef = ENGINE_PIECES[pid];
+                    const isSel = selectedPiece && selectedPiece.r === r && selectedPiece.c === c;
+                    const isClick = pDef.color === 'red' && !isLevelComplete;
+                    
+                    const pEl = document.createElement('div');
+                    pEl.className = `piece animate-pop ${pDef.color === 'red' ? 'piece-red' : 'piece-black'} ${isSel ? 'selected' : ''} ${isClick ? 'clickable' : ''}`;
+                    pEl.innerHTML = `<span class="text-xl sm:text-2xl leading-none">${pDef.icon}</span><span class="text-[10px] sm:text-xs font-bold leading-none mt-0.5">${pDef.char}</span>`;
+                    cell.appendChild(pEl);
+                }
+                if (validMoves.some(m => m.r === r && m.c === c) && !isLevelComplete) {
+                    const hintEl = document.createElement('div');
+                    hintEl.className = pid ? 'hint-capture' : 'hint-dot glow-target animate-pop';
+                    cell.appendChild(hintEl);
+                }
+                boardEl.appendChild(cell);
+            }
+        }
+
+        function handleCellClick(r, c) {
+            if (isLevelComplete) return;
+            const pid = boardState[r][c];
+            if (validMoves.some(m => m.r === r && m.c === c) && selectedPiece) {
+                playSound(pid !== null ? 'capture' : 'move');
+                boardState[r][c] = selectedPiece.id; boardState[selectedPiece.r][selectedPiece.c] = null;
+                selectedPiece = null; validMoves = []; movesUsed++;
+                updateMovesUI(); renderBoard(); checkGameCondition(); return;
+            }
+            if (pid && ENGINE_PIECES[pid].color === 'red') {
+                if (selectedPiece && selectedPiece.r === r && selectedPiece.c === c) { selectedPiece = null; validMoves = []; } 
+                else { playSound('select'); selectedPiece = { r, c, id: pid }; validMoves = getValidMoves(r, c); }
+                renderBoard(); return;
+            }
+            if (pid && ENGINE_PIECES[pid].color === 'black') playSound('error');
+            selectedPiece = null; validMoves = []; renderBoard();
+        }
+
+        window.onload = function() { switchTab('home'); };
+    </script>
+</body>
+</html>
